@@ -684,11 +684,17 @@
     addThinking();
 
     try{
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 180000); // 3 minute timeout
+
       const res = await fetch(webhookUrl, {
         method:'POST',
         headers:{ 'Content-Type':'application/json' },
-        body: JSON.stringify({ chatInput: text, sessionId: sessionId, secret: secretCode })
+        body: JSON.stringify({ chatInput: text, sessionId: sessionId, secret: secretCode }),
+        signal: controller.signal
       });
+
+      clearTimeout(timeoutId);
 
       if(!res.ok){
         throw new Error('HTTP ' + res.status);
@@ -716,10 +722,10 @@
 
       addAssistantMessage(reply, classifyResponse(reply));
     } catch(err){
-      addAssistantMessage(
-        "Couldn't reach your workflow. Check that the webhook URL in Settings is correct and that your n8n workflow is active.",
-        'error'
-      );
+      const message = err.name === 'AbortError'
+        ? "This is taking longer than 3 minutes \u2014 the workflow may be running a slow multi-step search. Try again, or ask a simpler question."
+        : "Couldn't reach your workflow. Check that the webhook URL in Settings is correct and that your n8n workflow is active.";
+      addAssistantMessage(message, 'error');
     } finally {
       sendBtn.disabled = false;
       composer.focus();
